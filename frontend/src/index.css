@@ -1,0 +1,75 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    color: #252B29;
+    background-color: #F5F1E8;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: 'Lora', Georgia, Cambria, 'Times New Roman', serif;
+    letter-spacing: -0.015em;
+  }
+
+  :focus-visible {
+    outline: 2px solid #174C3C;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .container-site {
+    @apply mx-auto w-full max-w-site px-5 sm:px-6 lg:px-8;
+  }
+
+  .eyebrow {
+    @apply text-xs font-semibold uppercase tracking-[0.14em] text-forest;
+  }
+
+  .section-heading {
+    @apply font-serif text-3xl font-semibold leading-tight text-charcoal sm:text-4xl;
+  }
+
+  .section-lead {
+    @apply mt-4 max-w-2xl text-base leading-relaxed text-charcoal-muted sm:text-lg;
+  }
+
+  .surface-card {
+    @apply rounded-card border border-beige bg-ivory-soft shadow-subtle transition-colors duration-200;
+  }
+
+  .btn-base {
+    @apply inline-flex items-center justify-center gap-2 rounded-md px-5 py-2.5 text-sm font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-forest focus-visible:ring-offset-2 focus-visible:ring-offset-ivory disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .btn-primary {
+    @apply btn-base bg-forest text-ivory-soft hover:bg-forest-dark;
+  }
+
+  .btn-secondary {
+    @apply btn-base border border-forest/25 bg-ivory-soft text-forest hover:border-forest/50 hover:bg-sage-soft;
+  }
+
+  .btn-gold {
+    @apply btn-base bg-gold text-charcoal hover:bg-gold-dark hover:text-ivory-soft;
+  }
+
+  .btn-ghost {
+    @apply btn-base text-charcoal hover:bg-beige/50;
+  }
+}
+
+/* Lightweight fade-in only where helpful, respecting reduced motion */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *, *::before, *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

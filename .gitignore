@@ -1,0 +1,39 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+coverage/
+artifacts/
+cache/
+typechain-types/
+*.tsbuildinfo
+
+# Environment variables & secrets (NEVER commit real keys)
+.env
+.env.*
+.env.local
+.env.*.local
+!.env.example
+*.pem
+*.key
+*.keystore
+secrets.*
+
+# Logs & OS files
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
+# Hardhat
+contracts/cache/
+contracts/artifacts/
