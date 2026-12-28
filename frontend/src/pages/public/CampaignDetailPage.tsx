@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -9,13 +10,50 @@ import {
   Wallet,
 } from 'lucide-react';
 import { PREVIEW_CAMPAIGNS } from '../../data/previewCampaigns';
+import {
+  getPublicCampaignBySlug,
+  mapCampaignRowToView,
+} from '../../lib/services/publicService';
+import type { PreviewCampaign } from '../../types/campaign';
 import { formatEtb, getStatusLabel } from '../../lib/format';
 import { Badge } from '../../components/ui/Badge';
 import { NoticeBanner } from '../../components/ui/NoticeBanner';
+import { DonationPanel } from '../../components/campaigns/DonationPanel';
 
 export function CampaignDetailPage() {
   const { slug } = useParams<{ slug: string }>();
-  const campaign = PREVIEW_CAMPAIGNS.find((c) => c.slug === slug);
+  const [liveCampaign, setLiveCampaign] = useState<PreviewCampaign | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (!slug) {
+      setLoading(false);
+      return;
+    }
+    let mounted = true;
+    void getPublicCampaignBySlug(slug)
+      .then((row) => {
+        if (!mounted) return;
+        setLiveCampaign(row ? mapCampaignRowToView(row) : null);
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, [slug]);
+
+  const previewFallback = PREVIEW_CAMPAIGNS.find((c) => c.slug === slug) ?? null;
+  const campaign = liveCampaign ?? previewFallback;
+
+  if (loading && !previewFallback) {
+    return (
+      <div className="container-site py-20 text-center text-sm text-charcoal-muted">
+        Loading campaign…
+      </div>
+    );
+  }
 
   if (!campaign) {
     return (
@@ -45,11 +83,12 @@ export function CampaignDetailPage() {
           Back to campaigns
         </Link>
 
-        <NoticeBanner tone="gold" title="Phase 2 UI Preview" className="mt-5">
-          This detail page displays illustrative sample data. Real donations via MetaMask
-          on Ethereum Sepolia are scheduled for <strong>Phase 6–7</strong>—this preview
-          does not simulate fake transactions.
-        </NoticeBanner>
+        {campaign.isDemoData && (
+          <NoticeBanner tone="gold" title="Illustrative Sample Campaign" className="mt-5">
+            This sample card is displayed for preview purposes until approved campaigns are
+            published in Supabase. No fake transactions are shown.
+          </NoticeBanner>
+        )}
 
         <div className="mt-8 grid gap-10 lg:grid-cols-12">
           <div className="lg:col-span-8">
@@ -77,7 +116,7 @@ export function CampaignDetailPage() {
               </Badge>
               <Badge tone="neutral">{campaign.categoryLabel}</Badge>
               <Badge tone="sage">{getStatusLabel(campaign.status)}</Badge>
-              <Badge tone="gold">Sample Preview</Badge>
+              {campaign.isDemoData && <Badge tone="gold">Sample Preview</Badge>}
             </div>
 
             <h1 className="mt-4 font-serif text-3xl font-semibold leading-tight text-charcoal sm:text-4xl">
@@ -124,8 +163,9 @@ export function CampaignDetailPage() {
                   </h3>
                 </div>
                 <p className="mt-2 text-sm leading-relaxed text-charcoal-muted">
-                  No on-chain campaign ID or transactions exist yet because the Sepolia
-                  smart contract will be deployed in Phase 6.
+                  {campaign.onchainCampaignId
+                    ? `Linked to on-chain campaign ID #${campaign.onchainCampaignId} on Ethereum Sepolia.`
+                    : 'Not yet linked to an on-chain campaign ID on Ethereum Sepolia.'}
                 </p>
                 <a
                   href="https://sepolia.etherscan.io"
@@ -150,26 +190,19 @@ export function CampaignDetailPage() {
               </p>
 
               <div className="mt-5 border-t border-beige pt-5">
-                <p className="text-xs font-semibold uppercase tracking-wider text-charcoal-subtle">
-                  On-Chain Testnet Received
-                </p>
-                <p className="mt-1 text-lg font-semibold text-forest">
-                  {campaign.sepoliaEthReceived} Sepolia ETH
-                </p>
-                <div className="mt-3 h-2 w-full overflow-hidden rounded-full bg-sage">
-                  <div className="h-full w-0 rounded-full bg-forest" />
-                </div>
-                <p className="mt-2 text-xs leading-relaxed text-charcoal-subtle">
-                  ETB targets and Sepolia ETH testnet donations are shown separately.
-                  No invented exchange rate is applied.
-                </p>
+                <DonationPanel
+                  campaignTitle={campaign.title}
+                  campaignSlug={campaign.slug}
+                  onchainCampaignId={campaign.onchainCampaignId}
+                  isAdminVerified={
+                    campaign.verifiedByAdmin &&
+                    (campaign.status === 'approved' || campaign.status === 'active')
+                  }
+                  fallbackReceivedEth={campaign.sepoliaEthReceived}
+                />
               </div>
 
-              <div className="mt-6 space-y-2.5">
-                <Link to="/donor" className="btn-primary w-full">
-                  <Wallet className="h-4 w-4" aria-hidden="true" />
-                  Donate with MetaMask (Phase 7)
-                </Link>
+              <div className="mt-5 border-t border-beige pt-4">
                 <Link to="/transparency" className="btn-secondary w-full">
                   Inspect Public Ledger
                 </Link>

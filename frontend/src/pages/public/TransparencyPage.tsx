@@ -1,13 +1,55 @@
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ExternalLink, FileCheck2, ShieldCheck, Wallet } from 'lucide-react';
 import { PREVIEW_CAMPAIGNS } from '../../data/previewCampaigns';
-import { formatEtb } from '../../lib/format';
+import {
+  listPublicApprovedCampaigns,
+  listPublicDonations,
+  listPublicWithdrawals,
+  mapCampaignRowToView,
+} from '../../lib/services/publicService';
+import type { PreviewCampaign } from '../../types/campaign';
+import type { DonationRow, WithdrawalRow } from '../../types/database';
+import { formatEthAmount } from '../../lib/blockchain/give2learnService';
+import { getEtherscanAddressUrl, getEtherscanTxUrl } from '../../lib/blockchain/config';
+import { formatEtb, formatShortAddress } from '../../lib/format';
 import { Badge } from '../../components/ui/Badge';
 import { NoticeBanner } from '../../components/ui/NoticeBanner';
 
 export function TransparencyPage() {
-  const individualCount = PREVIEW_CAMPAIGNS.filter((c) => c.type === 'individual').length;
-  const universityCount = PREVIEW_CAMPAIGNS.filter((c) => c.type === 'university').length;
+  const [liveCampaigns, setLiveCampaigns] = useState<PreviewCampaign[]>([]);
+  const [donations, setDonations] = useState<DonationRow[]>([]);
+  const [withdrawals, setWithdrawals] = useState<WithdrawalRow[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let mounted = true;
+    void Promise.all([
+      listPublicApprovedCampaigns(),
+      listPublicDonations(30),
+      listPublicWithdrawals(30),
+    ])
+      .then(([camps, dons, wds]) => {
+        if (!mounted) return;
+        setLiveCampaigns(camps.map(mapCampaignRowToView));
+        setDonations(dons);
+        setWithdrawals(wds);
+      })
+      .finally(() => {
+        if (mounted) setLoading(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const usingPreview = !loading && liveCampaigns.length === 0;
+  const campaigns = liveCampaigns.length > 0 ? liveCampaigns : PREVIEW_CAMPAIGNS;
+  const individualCount = campaigns.filter((c) => c.type === 'individual').length;
+  const universityCount = campaigns.filter((c) => c.type === 'university').length;
+
+  const totalDonatedWei = donations.reduce((sum, d) => sum + BigInt(d.amount_wei || '0'), 0n);
+  const totalWithdrawnWei = withdrawals.reduce((sum, w) => sum + BigInt(w.amount_wei || '0'), 0n);
 
   return (
     <div className="py-12 sm:py-16">
@@ -24,48 +66,48 @@ export function TransparencyPage() {
           </p>
         </div>
 
-        <NoticeBanner tone="gold" title="Smart Contract Not Yet Deployed (Phase 2 Preview)" className="mt-6">
-          On-chain metrics below intentionally read <strong>0.0000 Sepolia ETH</strong> and
-          no transaction hashes are listed until the smart contract is tested and deployed
-          on Ethereum Sepolia in <strong>Phase 6</strong> and indexed in <strong>Phase 7</strong>.
-        </NoticeBanner>
+        {usingPreview && (
+          <NoticeBanner tone="gold" title="Awaiting Live Campaigns & Sepolia Deployment" className="mt-6">
+            No live approved campaigns or indexed Sepolia transactions exist yet. Once the
+            contract is deployed and <code>contracts/scripts/syncEvents.ts</code> runs, real
+            on-chain totals and Etherscan links appear automatically below.
+          </NoticeBanner>
+        )}
 
         <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           <div className="surface-card p-5">
             <p className="text-xs font-semibold uppercase tracking-wider text-charcoal-subtle">
-              Sample Individual Campaigns
+              {usingPreview ? 'Sample' : 'Approved'} Individual Campaigns
             </p>
             <p className="mt-2 font-serif text-3xl font-semibold text-charcoal">
               {individualCount}
             </p>
-            <p className="mt-1 text-xs text-charcoal-subtle">Preview data only</p>
           </div>
           <div className="surface-card p-5">
             <p className="text-xs font-semibold uppercase tracking-wider text-charcoal-subtle">
-              Sample University-Wide
+              {usingPreview ? 'Sample' : 'Approved'} University-Wide
             </p>
             <p className="mt-2 font-serif text-3xl font-semibold text-charcoal">
               {universityCount}
             </p>
-            <p className="mt-1 text-xs text-charcoal-subtle">Preview data only</p>
           </div>
           <div className="surface-card p-5">
             <p className="text-xs font-semibold uppercase tracking-wider text-charcoal-subtle">
               Total Testnet Donations
             </p>
             <p className="mt-2 font-serif text-3xl font-semibold text-forest">
-              0.0000 ETH
+              {formatEthAmount(totalDonatedWei, 4)} ETH
             </p>
-            <p className="mt-1 text-xs text-charcoal-subtle">Sepolia testnet only</p>
+            <p className="mt-1 text-xs text-charcoal-subtle">Indexed Sepolia events</p>
           </div>
           <div className="surface-card p-5">
             <p className="text-xs font-semibold uppercase tracking-wider text-charcoal-subtle">
-              Contract Withdrawals
+              Total Withdrawals
             </p>
             <p className="mt-2 font-serif text-3xl font-semibold text-forest">
-              0.0000 ETH
+              {formatEthAmount(totalWithdrawnWei, 4)} ETH
             </p>
-            <p className="mt-1 text-xs text-charcoal-subtle">Awaiting Phase 6 deployment</p>
+            <p className="mt-1 text-xs text-charcoal-subtle">Indexed Sepolia events</p>
           </div>
         </div>
 
@@ -101,11 +143,10 @@ export function TransparencyPage() {
           <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-end">
             <div>
               <h2 className="font-serif text-2xl font-semibold text-charcoal">
-                Campaign Balances (Preview Schema)
+                Campaign Balances
               </h2>
               <p className="mt-1 text-sm text-charcoal-muted">
-                Targets are listed in ETB. On-chain balances will populate automatically
-                from indexed Sepolia events.
+                Targets are listed in ETB. On-chain balances populate from indexed Sepolia events.
               </p>
             </div>
             <a
@@ -123,15 +164,15 @@ export function TransparencyPage() {
             <table className="w-full min-w-[680px] text-left text-sm">
               <thead className="border-b border-beige bg-ivory-deep/70 text-xs uppercase tracking-wider text-charcoal-subtle">
                 <tr>
-                  <th className="px-4 py-3 font-semibold">Campaign (Sample)</th>
+                  <th className="px-4 py-3 font-semibold">Campaign</th>
                   <th className="px-4 py-3 font-semibold">Type</th>
                   <th className="px-4 py-3 font-semibold">Verification</th>
                   <th className="px-4 py-3 text-right font-semibold">Target (ETB)</th>
-                  <th className="px-4 py-3 text-right font-semibold">On-Chain Balance</th>
+                  <th className="px-4 py-3 text-right font-semibold">On-Chain Received</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-beige/70">
-                {PREVIEW_CAMPAIGNS.map((c) => (
+                {campaigns.map((c) => (
                   <tr key={c.id} className="hover:bg-ivory/70">
                     <td className="px-4 py-3.5">
                       <Link
@@ -150,7 +191,7 @@ export function TransparencyPage() {
                     <td className="px-4 py-3.5">
                       <span className="inline-flex items-center gap-1 text-xs font-medium text-forest-dark">
                         <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                        Preview Only
+                        {c.isDemoData ? 'Preview Only' : 'Admin Verified'}
                       </span>
                     </td>
                     <td className="px-4 py-3.5 text-right font-medium text-charcoal">
@@ -166,15 +207,120 @@ export function TransparencyPage() {
           </div>
         </div>
 
-        <div className="mt-10 rounded-card border border-beige bg-ivory-soft p-8 text-center">
-          <h2 className="font-serif text-xl font-semibold text-charcoal">
-            On-Chain Donation &amp; Withdrawal History
+        {/* Indexed Donations Table */}
+        <div className="mt-10">
+          <h2 className="font-serif text-2xl font-semibold text-charcoal">
+            Indexed Sepolia Donations ({donations.length})
           </h2>
-          <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-charcoal-muted">
-            No Sepolia transactions are recorded yet. Real indexed events (with donor/treasury
-            wallet addresses, amounts, block numbers, and Sepolia Etherscan links) will appear
-            here once Phase 6 and Phase 7 are complete.
-          </p>
+          {donations.length === 0 ? (
+            <div className="mt-4 rounded-card border border-beige bg-ivory-soft p-8 text-center text-sm text-charcoal-muted">
+              No Sepolia donation events have been indexed yet.
+            </div>
+          ) : (
+            <div className="mt-4 overflow-x-auto rounded-card border border-beige bg-ivory-soft">
+              <table className="w-full min-w-[680px] text-left text-sm">
+                <thead className="border-b border-beige bg-ivory-deep/70 text-xs uppercase tracking-wider text-charcoal-subtle">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Donor Wallet</th>
+                    <th className="px-4 py-3 text-right font-semibold">Amount</th>
+                    <th className="px-4 py-3 font-semibold">Block</th>
+                    <th className="px-4 py-3 font-semibold">Transaction</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-beige/70">
+                  {donations.map((d) => (
+                    <tr key={d.id}>
+                      <td className="px-4 py-3 font-mono text-xs">
+                        <a
+                          href={getEtherscanAddressUrl(d.donor_wallet)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-forest hover:underline"
+                        >
+                          {formatShortAddress(d.donor_wallet)}
+                        </a>
+                      </td>
+                      <td className="px-4 py-3 text-right font-medium text-charcoal">
+                        {formatEthAmount(BigInt(d.amount_wei || '0'), 4)} ETH
+                      </td>
+                      <td className="px-4 py-3 text-xs text-charcoal-subtle">
+                        #{d.block_number}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs">
+                        <a
+                          href={getEtherscanTxUrl(d.tx_hash)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-forest hover:underline"
+                        >
+                          {formatShortAddress(d.tx_hash)}
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+
+        {/* Indexed Withdrawals Table */}
+        <div className="mt-10">
+          <h2 className="font-serif text-2xl font-semibold text-charcoal">
+            Indexed Sepolia Withdrawals ({withdrawals.length})
+          </h2>
+          {withdrawals.length === 0 ? (
+            <div className="mt-4 rounded-card border border-beige bg-ivory-soft p-8 text-center text-sm text-charcoal-muted">
+              No Sepolia withdrawal events have been indexed yet.
+            </div>
+          ) : (
+            <div className="mt-4 overflow-x-auto rounded-card border border-beige bg-ivory-soft">
+              <table className="w-full min-w-[680px] text-left text-sm">
+                <thead className="border-b border-beige bg-ivory-deep/70 text-xs uppercase tracking-wider text-charcoal-subtle">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">Recipient Wallet</th>
+                    <th className="px-4 py-3 text-right font-semibold">Amount</th>
+                    <th className="px-4 py-3 font-semibold">Block</th>
+                    <th className="px-4 py-3 font-semibold">Transaction</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-beige/70">
+                  {withdrawals.map((w) => (
+                    <tr key={w.id}>
+                      <td className="px-4 py-3 font-mono text-xs">
+                        <a
+                          href={getEtherscanAddressUrl(w.recipient_wallet)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="text-forest hover:underline"
+                        >
+                          {formatShortAddress(w.recipient_wallet)}
+                        </a>
+                      </td>
+                      <td className="px-4 py-3 text-right font-medium text-charcoal">
+                        {formatEthAmount(BigInt(w.amount_wei || '0'), 4)} ETH
+                      </td>
+                      <td className="px-4 py-3 text-xs text-charcoal-subtle">
+                        #{w.block_number}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs">
+                        <a
+                          href={getEtherscanTxUrl(w.tx_hash)}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-forest hover:underline"
+                        >
+                          {formatShortAddress(w.tx_hash)}
+                          <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                        </a>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       </div>
     </div>

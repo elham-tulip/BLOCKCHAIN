@@ -30,8 +30,8 @@ export function Navbar() {
   return (
     <header className="sticky top-0 z-40 border-b border-beige bg-ivory/95 backdrop-blur-sm">
       <div className="bg-forest px-4 py-1.5 text-center text-xs text-ivory-soft">
-        <span className="font-medium text-gold-soft">Phase 3 Active:</span>{' '}
-        Supabase Auth, PostgreSQL schema, RLS &amp; private Storage configured. Donations run on Sepolia testnet only (Phases 6–7).
+        <span className="font-medium text-gold-soft">Give2Learn Testnet:</span>{' '}
+        Student applications, admin verification &amp; MetaMask integration active. Donations use Sepolia ETH only (no real money).
       </div>
 
       <div className="container-site flex h-16 items-center justify-between gap-4">

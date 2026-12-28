@@ -33,6 +33,8 @@ export interface PreviewCampaign {
   targetEtb: number;
   /** Testnet donations are tracked strictly in Sepolia ETH once contracts are deployed. */
   sepoliaEthReceived: string;
+  /** Optional real on-chain campaign ID (never invented on preview records). */
+  onchainCampaignId?: number;
   status: CampaignStatus;
   verifiedByAdmin: boolean;
   recipientNote: string;

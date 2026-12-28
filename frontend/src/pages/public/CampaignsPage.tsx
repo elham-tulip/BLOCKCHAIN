@@ -1,11 +1,16 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Search, SlidersHorizontal, X } from 'lucide-react';
 import { PREVIEW_CAMPAIGNS } from '../../data/previewCampaigns';
 import {
+  listPublicApprovedCampaigns,
+  mapCampaignRowToView,
+} from '../../lib/services/publicService';
+import {
   CATEGORY_LABELS,
   type CampaignCategory,
   type CampaignType,
+  type PreviewCampaign,
 } from '../../types/campaign';
 import { CampaignCard } from '../../components/campaigns/CampaignCard';
 import { NoticeBanner } from '../../components/ui/NoticeBanner';
@@ -14,11 +19,31 @@ export function CampaignsPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const initialType = (searchParams.get('type') as CampaignType | 'all') || 'all';
 
+  const [liveCampaigns, setLiveCampaigns] = useState<PreviewCampaign[]>([]);
+  const [loadingLive, setLoadingLive] = useState(true);
   const [query, setQuery] = useState('');
   const [selectedType, setSelectedType] = useState<CampaignType | 'all'>(
     initialType === 'individual' || initialType === 'university' ? initialType : 'all',
   );
   const [selectedCategory, setSelectedCategory] = useState<CampaignCategory | 'all'>('all');
+
+  useEffect(() => {
+    let mounted = true;
+    void listPublicApprovedCampaigns()
+      .then((rows) => {
+        if (!mounted) return;
+        setLiveCampaigns(rows.map(mapCampaignRowToView));
+      })
+      .finally(() => {
+        if (mounted) setLoadingLive(false);
+      });
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const usingPreviewFallback = !loadingLive && liveCampaigns.length === 0;
+  const sourceCampaigns = liveCampaigns.length > 0 ? liveCampaigns : PREVIEW_CAMPAIGNS;
 
   const handleTypeChange = (type: CampaignType | 'all') => {
     setSelectedType(type);
@@ -32,7 +57,7 @@ export function CampaignsPage() {
 
   const filteredCampaigns = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return PREVIEW_CAMPAIGNS.filter((campaign) => {
+    return sourceCampaigns.filter((campaign) => {
       if (selectedType !== 'all' && campaign.type !== selectedType) return false;
       if (selectedCategory !== 'all' && campaign.category !== selectedCategory) return false;
       if (!q) return true;
@@ -43,7 +68,7 @@ export function CampaignsPage() {
         campaign.summary.toLowerCase().includes(q)
       );
     });
-  }, [query, selectedType, selectedCategory]);
+  }, [sourceCampaigns, query, selectedType, selectedCategory]);
 
   const hasActiveFilters = query !== '' || selectedType !== 'all' || selectedCategory !== 'all';
 
@@ -65,10 +90,13 @@ export function CampaignsPage() {
           </p>
         </div>
 
-        <NoticeBanner tone="gold" title="Phase 2 Preview — Illustrative Sample Records" className="mt-6">
-          These 6 campaigns are clearly labeled sample records for evaluating search,
-          filtering, and layout. Live PostgreSQL records will replace this preview in Phase 3–4.
-        </NoticeBanner>
+        {usingPreviewFallback && (
+          <NoticeBanner tone="gold" title="Showing Illustrative Preview Records" className="mt-6">
+            No approved campaigns have been published in Supabase yet. Once an administrator
+            approves a student application or creates a university-wide campaign, live
+            campaigns will automatically replace these sample cards.
+          </NoticeBanner>
+        )}
 
         <div className="mt-8 rounded-card border border-beige bg-ivory-soft p-4 sm:p-5">
           <div className="grid gap-4 md:grid-cols-12 md:items-end">
@@ -149,7 +177,7 @@ export function CampaignsPage() {
           <div className="mt-4 flex items-center justify-between border-t border-beige/70 pt-3 text-xs text-charcoal-subtle">
             <span>
               Showing <strong className="text-charcoal">{filteredCampaigns.length}</strong> of{' '}
-              {PREVIEW_CAMPAIGNS.length} sample campaigns
+              {sourceCampaigns.length} {usingPreviewFallback ? 'sample' : 'approved'} campaigns
             </span>
             {hasActiveFilters && (
               <button
@@ -163,7 +191,9 @@ export function CampaignsPage() {
           </div>
         </div>
 
-        {filteredCampaigns.length > 0 ? (
+        {loadingLive ? (
+          <p className="mt-8 text-sm text-charcoal-muted">Loading approved campaigns…</p>
+        ) : filteredCampaigns.length > 0 ? (
           <div className="mt-8 grid gap-6 md:grid-cols-2 lg:grid-cols-3">
             {filteredCampaigns.map((campaign) => (
               <CampaignCard key={campaign.id} campaign={campaign} />
